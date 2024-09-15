@@ -1,6 +1,9 @@
 var express = require('express');
 var mongoose = require('mongoose');
 var app = express();
+const session = require("express-session");
+var cookie_parser = require('cookie-parser');
+const cors = require('cors');
 //const CourseContent = require("./CourseContentSchema");
 
 
@@ -23,7 +26,16 @@ const CourseContentSchema = new mongoose.Schema({
     content:{
       type:String,
       require:true
+    },
+    notes:{
+      type:String,
+      require:false
+    },
+    detailed_explaination:{
+      type:String,
+      require:false
     }
+
     // other fields
   });
 
@@ -47,28 +59,40 @@ const CourseContentSchema = new mongoose.Schema({
   const CourseStructureSchema = new Schema({
       course_name: { type: String, required: true },
       path: { type: String, required: true },
-      sections: [SectionSchema] // Embedding sections array
+      sections: [SectionSchema], // Embedding sections array
+      intial_subpath: { type: String, required: true },
+      fontawsome_icon: { type: String, required: true }
   });
   const CourseStructure = new mongoose.model('course_structure', CourseStructureSchema);
 
  var CourseContent = new mongoose.model('course_content', CourseContentSchema);
 
+ app.use(session({
+  secret: "surya",
+  saveUninitialized: true,
+  resave: true
+}));
+// Enable CORS for all origins
+app.use(cors()); 
+app.use(cookie_parser())
+
 app.get('/tutorial/:path', function (req, res) {
     
     const id = req.params.path;
-    console.log("**************************************");
+    //console.log("**************************************");
     console.log(id);
     CourseContent.findOne({path:id}).then((data) => {
       if (data) {
-        console.log("**************************************");
-        console.log(data);
-        console.log("**************************************");
+       // console.log("**************************************");
+        //console.log(data);
+        //console.log("**************************************");
         /*res.render(indexHtml, {
           req,
           providers: [
             { provide: DATA, useValue: data }
           ]
         });*/
+        
         res.json(data);
       } else {
         res.status(404).send('Data not found');
@@ -86,9 +110,9 @@ app.get('/course-structure/:path', function (req, res) {
     console.log(id);
     CourseStructure.findOne({path:id}).then((data) => {
       if (data) {
-        console.log("**************************************");
-        console.log(data);
-        console.log("**************************************");
+       // console.log("**************************************");
+        //console.log(data);
+        //console.log("**************************************");
         /*res.render(indexHtml, {
           req,
           providers: [
@@ -105,6 +129,39 @@ app.get('/course-structure/:path', function (req, res) {
     //console.log(query.getQuery());
 });
 
+app.get('/courses', function (req, res) {
+  console.log("**************************************");
+  CourseStructure.find().then((data) => {
+    if (data) {
+      let courses=[];
+      //console.log("**************************************");
+      //console.log(data);
+      for(let d of data){
+        let course={
+          "course_name":d.course_name,
+          "sub_path":d.intial_subpath,
+          "path":d.path,
+          "fontawsomeIcon":d.fontawsome_icon,
+          "link":"/tutorial/"+d.path+"/"+d.intial_subpath
+        }
+        courses.push(course);
+      }
+      //console.log("**************************************");
+      /*res.render(indexHtml, {
+        req,
+        providers: [
+          { provide: DATA, useValue: data }
+        ]
+      });*/
+      res.json(courses);
+    } else {
+      res.status(404).send('Data not found');
+    }
+  }).catch((err) => {
+    res.status(500).send('Server error');
+  });
+  //console.log(query.getQuery());
+});
 
 app.listen(3000, function () {
   console.log('Example app listening on port 3000!');
