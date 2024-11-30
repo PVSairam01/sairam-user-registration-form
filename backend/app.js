@@ -4,10 +4,11 @@ var app = express();
 const session = require("express-session");
 var cookie_parser = require('cookie-parser');
 const cors = require('cors');
+const { systemInstruction } = require('./systemInstruction');
 //const CourseContent = require("./CourseContentSchema");
 
 
-const mongoUri = 'mongodb://localhost:27017/MentorPoint';
+const mongoUri = 'mongodb+srv://admin:admin@mentorpoint.qzbdb.mongodb.net/MentorPoint';//'mongodb://localhost:27017/MentorPoint';
 mongoose.connect(mongoUri).then(() => {
   console.log('Connected to MongoDB');
 }).catch(err => {
@@ -18,6 +19,11 @@ const CourseContentSchema = new mongoose.Schema({
     name: {
       type:String,
       require:true
+    },
+    course_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CourseStructure', // Reference the CourseStructure model
+      required: true
     },
     path: {
       type:String,
@@ -34,8 +40,11 @@ const CourseContentSchema = new mongoose.Schema({
     detailed_explaination:{
       type:String,
       require:false
+    },
+    metaTags:{
+      type:String,
+      require:false
     }
-
     // other fields
   });
 
@@ -76,32 +85,57 @@ const CourseContentSchema = new mongoose.Schema({
 app.use(cors()); 
 app.use(cookie_parser())
 
-app.get('/tutorial/:path', function (req, res) {
+app.get('/tutorial/:course/:path', async function (req, res) {
     
     const id = req.params.path;
+    const course = req.params.course;
+    let subSectionName = "";
+    
+    structure = await CourseStructure.findOne({path:course});
+    let courseName = structure['course_name'];
+    let courseId = structure['_id'];
+    if(structure){
+      let sections = structure.sections;
+      for(let s of sections){
+        let subsec = s.sub_sections;
+        if(subsec){
+          for(let ss of subsec){
+            if(ss['path'] == id){
+              subSectionName = ss['name'];
+            }
+          }
+        }
+      }
+    }
     //console.log("**************************************");
     console.log(id);
-    CourseContent.findOne({path:id}).then((data) => {
-      if (data) {
-       // console.log("**************************************");
-        //console.log(data);
-        //console.log("**************************************");
-        /*res.render(indexHtml, {
-          req,
-          providers: [
-            { provide: DATA, useValue: data }
-          ]
-        });*/
-        
+    data = await CourseContent.findOne({path:id});
+    console.log("data"+data);
+        if(!data){
+          let jsonString  = await systemInstruction(courseName,subSectionName);
+          console.log(JSON.stringify(jsonString));
+          jsonString = jsonString.substring(7,jsonString.length-4);
+          
+          const sanitizedString = jsonString;
+
+          console.log(sanitizedString)
+          json = JSON.parse(sanitizedString);
+          json['course_id'] = courseId;
+          json['path'] = id;
+          json['name'] = subSectionName;
+          // Insert the generated content into the database
+          const newContent = new CourseContent(json);
+          data = await newContent.save();
+          
+        }  
+    if (data) {
         res.json(data);
       } else {
         res.status(404).send('Data not found');
       }
-    }).catch((err) => {
-      res.status(500).send('Server error');
-    });
+    })
     //console.log(query.getQuery());
-});
+
 
 app.get('/course-structure/:path', function (req, res) {
     
@@ -111,7 +145,7 @@ app.get('/course-structure/:path', function (req, res) {
     CourseStructure.findOne({path:id}).then((data) => {
       if (data) {
        // console.log("**************************************");
-        //console.log(data);
+        console.log(data);
         //console.log("**************************************");
         /*res.render(indexHtml, {
           req,
