@@ -168,6 +168,46 @@
     box-shadow: 0 0 0 3px rgba(57, 120, 246, 0.1);
 }
 
+.password-input {
+    position: relative;
+}
+
+.password-input input {
+    padding-right: 48px;
+}
+
+.password-toggle {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #69758a;
+    cursor: pointer;
+}
+
+.password-toggle:hover {
+    background: #f0f3f9;
+    color: #2867e8;
+}
+
+.password-toggle:focus-visible {
+    outline: 2px solid #3978f6;
+    outline-offset: 2px;
+}
+
+.password-toggle svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+}
+
 .form-group small {
     color: #8490a3;
     margin-top: 7px;

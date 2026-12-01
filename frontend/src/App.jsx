@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 
-const API_URL = "http://localhost:5000/api/auth";
+const API_URL = "http://localhost:5001/api/auth";
 
 function App() {
     const [page, setPage] = useState("login");
@@ -15,6 +15,7 @@ function App() {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
 
@@ -131,6 +132,7 @@ function App() {
     // Switch between login and registration
     const switchPage = (selectedPage) => {
         setPage(selectedPage);
+        setShowPassword(false);
         setMessage("");
         setError("");
 
@@ -350,21 +352,56 @@ function App() {
                                 Password
                             </label>
 
-                            <input
-                                id="password"
-                                type="password"
-                                name="password"
-                                placeholder="Enter your password"
-                                value={formData.password}
-                                onChange={handleChange}
-                                autoComplete={
-                                    page === "register"
-                                        ? "new-password"
-                                        : "current-password"
-                                }
-                                minLength={8}
-                                required
-                            />
+                            <div className="password-input">
+                                <input
+                                    id="password"
+                                    type={showPassword ? "text" : "password"}
+                                    name="password"
+                                    placeholder="Enter your password"
+                                    value={formData.password}
+                                    onChange={handleChange}
+                                    autoComplete={
+                                        page === "register"
+                                            ? "new-password"
+                                            : "current-password"
+                                    }
+                                    minLength={8}
+                                    required
+                                />
+
+                                <button
+                                    className="password-toggle"
+                                    type="button"
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                    aria-pressed={showPassword}
+                                    aria-controls="password"
+                                    onClick={() => setShowPassword((visible) => !visible)}
+                                >
+                                    <svg
+                                        aria-hidden="true"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    >
+                                        {showPassword ? (
+                                            <>
+                                                <path d="M3 3l18 18" />
+                                                <path d="M10.6 10.6a2 2 0 002.8 2.8" />
+                                                <path d="M9.9 5.2A11 11 0 0112 5c5.5 0 9 7 9 7a15.7 15.7 0 01-3 3.8" />
+                                                <path d="M6.2 6.2C3.9 7.7 2 12 2 12s3.5 7 10 7a10.7 10.7 0 004-.8" />
+                                            </>
+                                        ) : (
+                                            <>
+                                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                                                <circle cx="12" cy="12" r="3" />
+                                            </>
+                                        )}
+                                    </svg>
+                                </button>
+                            </div>
 
                             {page === "register" && (
                                 <small>
