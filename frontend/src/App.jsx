@@ -46,6 +46,11 @@ function App() {
 
             } catch (err) {
                 localStorage.removeItem("token");
+                setError(
+                    err instanceof Error && err.message
+                        ? err.message
+                        : "Unable to verify your session. Please sign in again."
+                );
             } finally {
                 setLoading(false);
             }
@@ -224,27 +229,15 @@ function App() {
                         SAIRAM<span>AUTH</span>
                     </div>
 
-                    <p className="left-label">
-                        YOUR ACCOUNT. YOUR SPACE.
-                    </p>
-
                     <h1>
                         Welcome to your
                         <span> digital space.</span>
                     </h1>
 
                     <p className="left-description">
-                        A simple and secure authentication
-                        experience. Create your account,
-                        sign in and manage your personal
-                        profile.
+                        Create an account or sign in to manage your
+                        profile. Your password is securely protected.
                     </p>
-
-                    <div className="feature-list">
-                        <p>✓ Secure password protection</p>
-                        <p>✓ Personal user dashboard</p>
-                        <p>✓ Your information in one place</p>
-                    </div>
                 </div>
 
                 <p className="left-footer">

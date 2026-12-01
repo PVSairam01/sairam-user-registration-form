@@ -40,7 +40,6 @@
     margin: auto 0;
 }
 
-.left-label,
 .eyebrow {
     color: #3978f6;
     font-size: 12px;
@@ -62,13 +61,6 @@
     color: #b8c2d6;
     font-size: 16px;
     line-height: 1.8;
-}
-
-.feature-list {
-    margin-top: 40px;
-    color: #d9e2f4;
-    line-height: 2.1;
-    font-size: 14px;
 }
 
 .left-footer {
