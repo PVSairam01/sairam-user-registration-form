@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { API } from "../config.js";
 import { GoogleIcon, FacebookIcon } from "./Icons.jsx";
 
-const GOOGLE_SCRIPT_ID = "google-identity-services";
 const FACEBOOK_SCRIPT_ID = "facebook-javascript-sdk";
 
 function loadScript(id, src) {
@@ -25,13 +24,14 @@ function loadScript(id, src) {
 }
 
 export default function SocialButtons({ onLogin, onError, remember = false }) {
-  const googleButton = useRef(null);
+  const googlePopup = useRef(null);
+  const googlePopupMonitor = useRef(null);
   const onLoginRef = useRef(onLogin);
   const onErrorRef = useRef(onError);
   const rememberRef = useRef(remember);
   const [facebookReady, setFacebookReady] = useState(false);
   const [facebookLoading, setFacebookLoading] = useState(false);
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const [googleLoading, setGoogleLoading] = useState(false);
   const facebookAppId = import.meta.env.VITE_FACEBOOK_APP_ID;
   const facebookVersion = import.meta.env.VITE_FACEBOOK_GRAPH_API_VERSION || "v23.0";
 
@@ -43,43 +43,6 @@ export default function SocialButtons({ onLogin, onError, remember = false }) {
 
   useEffect(() => {
     let active = true;
-
-    if (googleClientId && googleButton.current) {
-      loadScript(GOOGLE_SCRIPT_ID, "https://accounts.google.com/gsi/client")
-        .then(() => {
-          if (!active || !window.google?.accounts?.id || !googleButton.current) return;
-
-          window.google.accounts.id.initialize({
-            client_id: googleClientId,
-            callback: async ({ credential }) => {
-              try {
-                const response = await fetch(`${API}/google`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ credential }),
-                });
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.message || "Google sign-in failed.");
-                onLoginRef.current(data.token, data.user, rememberRef.current);
-              } catch (error) {
-                onErrorRef.current(error instanceof TypeError
-                  ? "Cannot reach the server. Is the backend running?"
-                  : error.message);
-              }
-            },
-          });
-          window.google.accounts.id.renderButton(googleButton.current, {
-            theme: "outline",
-            size: "large",
-            text: "continue_with",
-            shape: "rectangular",
-            width: Math.max(120, Math.floor(googleButton.current.getBoundingClientRect().width)),
-          });
-        })
-        .catch((error) => {
-          if (active) onErrorRef.current(error.message);
-        });
-    }
 
     if (facebookAppId) {
       loadScript(FACEBOOK_SCRIPT_ID, "https://connect.facebook.net/en_US/sdk.js")
@@ -101,10 +64,69 @@ export default function SocialButtons({ onLogin, onError, remember = false }) {
     return () => {
       active = false;
     };
-  }, [facebookAppId, facebookVersion, googleClientId]);
+  }, [facebookAppId, facebookVersion]);
 
-  function showProviderSetupError(provider) {
-    onErrorRef.current(`${provider} sign-in is not configured. Add its client ID to the frontend .env file.`);
+  useEffect(() => {
+    async function handleGoogleMessage(event) {
+      const backendOrigin = new URL(API, window.location.origin).origin;
+      if (event.origin !== backendOrigin || event.source !== googlePopup.current) return;
+      if (event.data?.type !== "google-auth-result") return;
+
+      if (googlePopupMonitor.current) {
+        window.clearInterval(googlePopupMonitor.current);
+        googlePopupMonitor.current = null;
+      }
+      const popup = googlePopup.current;
+      googlePopup.current = null;
+      if (popup && !popup.closed) popup.close();
+      setGoogleLoading(false);
+
+      if (typeof event.data.token !== "string" || !event.data.token) {
+        onErrorRef.current(event.data.message || "Google sign-in could not be completed.");
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API}/me`, {
+          headers: { Authorization: `Bearer ${event.data.token}` },
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Google sign-in failed.");
+        onLoginRef.current(event.data.token, data.user, rememberRef.current);
+      } catch (error) {
+        onErrorRef.current(error instanceof TypeError
+          ? "Cannot reach the server. Is the backend running?"
+          : error.message);
+      }
+    }
+
+    window.addEventListener("message", handleGoogleMessage);
+    return () => {
+      window.removeEventListener("message", handleGoogleMessage);
+      if (googlePopupMonitor.current) window.clearInterval(googlePopupMonitor.current);
+      if (googlePopup.current && !googlePopup.current.closed) googlePopup.current.close();
+    };
+  }, []);
+
+  function handleGoogleLogin() {
+    if (googlePopup.current && !googlePopup.current.closed) return;
+
+    const popup = window.open(`${API}/google`, "google-sign-in", "popup,width=500,height=650");
+    if (!popup) {
+      onErrorRef.current("Allow pop-ups to sign in with Google.");
+      return;
+    }
+
+    googlePopup.current = popup;
+    setGoogleLoading(true);
+    googlePopupMonitor.current = window.setInterval(() => {
+      if (!popup.closed) return;
+      window.clearInterval(googlePopupMonitor.current);
+      googlePopupMonitor.current = null;
+      googlePopup.current = null;
+      setGoogleLoading(false);
+      onErrorRef.current("Google sign-in was cancelled.");
+    }, 500);
   }
 
   function handleFacebookLogin() {
@@ -149,9 +171,9 @@ export default function SocialButtons({ onLogin, onError, remember = false }) {
     <>
       <div className="divider"><span>Or continue with</span></div>
       <div className="social-row">
-        {googleClientId
-          ? <div className="google-signin-container" ref={googleButton} />
-          : <button type="button" className="social" onClick={() => showProviderSetupError("Google")}><GoogleIcon /> Google</button>}
+        <button type="button" className="social" onClick={handleGoogleLogin} disabled={googleLoading}>
+          <GoogleIcon /> {googleLoading ? "Connecting..." : "Google"}
+        </button>
         <button type="button" className="social" onClick={handleFacebookLogin} disabled={facebookLoading}>
           <FacebookIcon /> {facebookLoading ? "Connecting..." : "Facebook"}
         </button>

@@ -2,11 +2,85 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { OAuth2Client } = require("google-auth-library");
+const passport = require("passport");
+const { Strategy: GoogleStrategy } = require("passport-google-oauth20");
 const User = require("../models/User");
 
 const router = express.Router();
-const googleClient = new OAuth2Client();
+const googleCallbackUrl = process.env.GOOGLE_CALLBACK_URL
+  || `http://localhost:${process.env.PORT || 5000}/api/auth/google/callback`;
+const googleOAuthConfigured = Boolean(
+  process.env.GOOGLE_CLIENT_ID
+  && process.env.GOOGLE_CLIENT_SECRET
+  && process.env.GOOGLE_OAUTH_SESSION_SECRET
+);
+
+const escapeInlineJson = (value) => JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (character) => (
+  `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`
+));
+
+const sendGooglePopupResult = (res, result) => {
+  let frontendOrigin;
+  try {
+    frontendOrigin = new URL(process.env.FRONTEND_URL || "http://localhost:5173").origin;
+  } catch {
+    console.error("Google sign-in failed: FRONTEND_URL must be a valid URL.");
+    return res.status(500).send("Google sign-in is not configured correctly.");
+  }
+
+  const message = escapeInlineJson({ type: "google-auth-result", ...result });
+  const targetOrigin = escapeInlineJson(frontendOrigin);
+  return res
+    .set("Cache-Control", "no-store")
+    .type("html")
+    .send(`<!doctype html><html><body><p>Returning to the app...</p><script>
+      if (window.opener) window.opener.postMessage(${message}, ${targetOrigin});
+      window.close();
+    </script></body></html>`);
+};
+
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+  passport.use("google", new GoogleStrategy({
+    clientID: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    callbackURL: googleCallbackUrl,
+    state: true,
+  }, async (_accessToken, _refreshToken, profile, done) => {
+    const email = profile.emails?.[0]?.value?.toLowerCase();
+    const verifiedEmail = profile._json?.email_verified === true
+      || profile._json?.verified_email === true
+      || profile.emails?.some((entry) => entry.verified === true);
+
+    if (!profile.id || !email || !verifiedEmail) {
+      return done(null, false, { message: "Google did not provide a verified email." });
+    }
+
+    try {
+      let user = await User.findOne({ googleId: profile.id });
+
+      if (!user) {
+        user = await User.findOne({ email });
+        if (user) {
+          if (user.googleId && user.googleId !== profile.id) {
+            return done(null, false, { message: "This email is linked to another Google account." });
+          }
+          user.googleId = profile.id;
+          await user.save();
+        } else {
+          user = await User.create({
+            fullName: profile.displayName || email.split("@")[0],
+            email,
+            googleId: profile.id,
+          });
+        }
+      }
+
+      return done(null, user);
+    } catch (err) {
+      return done(err);
+    }
+  }));
+}
 
 const createAuthResponse = (user) => {
   const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
@@ -77,61 +151,43 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// ---------- GOOGLE SIGN IN ----------  POST /api/auth/google
-router.post("/google", async (req, res) => {
-  if (!process.env.GOOGLE_CLIENT_ID) {
-    return res.status(503).json({ message: "Google sign-in is not configured." });
-  }
-
-  const { credential } = req.body;
-  if (typeof credential !== "string" || !credential) {
-    return res.status(400).json({ message: "A Google credential is required." });
-  }
-
-  let profile;
-  try {
-    const ticket = await googleClient.verifyIdToken({
-      idToken: credential,
-      audience: process.env.GOOGLE_CLIENT_ID,
+// ---------- GOOGLE SIGN IN ----------  GET /api/auth/google
+router.get("/google", (req, res, next) => {
+  if (!googleOAuthConfigured) {
+    return sendGooglePopupResult(res, {
+      message: "Google sign-in is not configured. Set its backend OAuth credentials and session secret.",
     });
-    profile = ticket.getPayload();
-  } catch {
-    return res.status(401).json({ message: "Google credential is invalid or expired." });
   }
 
-  if (!profile?.sub || !profile.email || profile.email_verified !== true) {
-    return res.status(401).json({ message: "Google did not provide a verified email." });
+  return passport.authenticate("google", {
+    scope: ["profile", "email"],
+    session: false,
+  })(req, res, next);
+});
+
+router.get("/google/callback", (req, res, next) => {
+  if (!googleOAuthConfigured) {
+    return sendGooglePopupResult(res, { message: "Google sign-in is not configured." });
   }
 
-  try {
-    const email = profile.email.toLowerCase();
-    let user = await User.findOne({ googleId: profile.sub });
-
-    if (!user) {
-      user = await User.findOne({ email });
-      if (user) {
-        if (user.googleId && user.googleId !== profile.sub) {
-          return res.status(409).json({ message: "This email is linked to another Google account." });
-        }
-        user.googleId = profile.sub;
-        await user.save();
-      } else {
-        user = await User.create({
-          fullName: profile.name || email.split("@")[0],
-          email,
-          googleId: profile.sub,
+  return passport.authenticate("google", { session: false }, (err, user, info) => {
+    if (err) {
+      if (isDuplicateKeyError(err)) {
+        return sendGooglePopupResult(res, {
+          message: "This Google account is already linked to another user.",
         });
       }
+      console.error("Google sign-in failed:", err.message);
+      return sendGooglePopupResult(res, { message: "Google sign-in could not be completed." });
+    }
+    if (!user) {
+      return sendGooglePopupResult(res, {
+        message: info?.message || "Google sign-in could not be completed.",
+      });
     }
 
-    return res.json(createAuthResponse(user));
-  } catch (err) {
-    if (isDuplicateKeyError(err)) {
-      return res.status(409).json({ message: "This Google account is already linked to another user." });
-    }
-    console.error("Google sign-in failed:", err.message);
-    return res.status(500).json({ message: "Google sign-in could not be completed." });
-  }
+    return sendGooglePopupResult(res, { token: createAuthResponse(user).token });
+  })(req, res, next);
 });
 
 // ---------- FACEBOOK SIGN IN ----------  POST /api/auth/facebook
