@@ -4,7 +4,7 @@ import Field from "./Field.jsx";
 import SocialButtons from "./SocialButtons.jsx";
 import { UserIcon, MailIcon, LockIcon } from "./Icons.jsx";
 
-export default function Signup({ goLogin, onRegistered }) {
+export default function Signup({ goLogin, onRegistered, onLogin }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,7 +63,7 @@ export default function Signup({ goLogin, onRegistered }) {
           <button type="button" className="link-btn" onClick={goLogin}>Sign In</button>
         </p>
 
-        <SocialButtons />
+        <SocialButtons onLogin={onLogin} onError={setError} />
       </form>
     </div>
   );

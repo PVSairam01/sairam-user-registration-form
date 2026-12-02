@@ -49,6 +49,7 @@ export default function App() {
       <Signup
         goLogin={() => { setNotice(""); setPage("login"); }}
         onRegistered={(msg) => { setNotice(msg); setPage("login"); }}
+        onLogin={handleLogin}
       />
     );
   }

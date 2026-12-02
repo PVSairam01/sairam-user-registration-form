@@ -62,7 +62,7 @@ export default function Login({ onLogin, goSignup, notice }) {
           <button type="button" className="link-btn" onClick={goSignup}>Sign Up</button>
         </p>
 
-        <SocialButtons />
+        <SocialButtons onLogin={onLogin} onError={setError} remember={remember} />
       </form>
     </div>
   );
